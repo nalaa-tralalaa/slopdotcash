@@ -170,7 +170,11 @@ function depositsPath(project: string, before?: string): string {
 /** @throws {never} */
 function coveredFrom(registry: Registry, reported: Period): number {
   const start = isPeriod(registry.firstMonth) && registry.firstMonth < reported ? registry.firstMonth : reported;
-  return periodStartSeconds(shiftPeriod(start, -(followOnMonths + 1)));
+  const back = followOnMonths + 1;
+  const ordinal = Math.trunc(start / 100) * 12 + (start % 100) - 1 - back;
+  // The follow-on window can reach before 2000-01, the first month a Period names; coverage starts there.
+  const covered = ordinal < 2000 * 12 ? parsePeriod("2000-01") : shiftPeriod(start, -back);
+  return periodStartSeconds(covered ?? start);
 }
 
 /** @throws {RangeError} */
