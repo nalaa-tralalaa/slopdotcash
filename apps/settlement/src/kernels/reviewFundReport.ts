@@ -416,6 +416,10 @@ export function verifyGivingReport(
     violations.push("Report contains invalid base-unit amounts");
     conservation = false;
   }
+  if (fee === 0n && report.receipts.length > 0) {
+    violations.push("Inactive fund (zero feePerDecision) emitted receipts");
+    conservation = false;
+  }
 
   if (report.nextAfter !== null) {
     violations.push("Report is incomplete (nextAfter is non-null)");
@@ -426,6 +430,9 @@ export function verifyGivingReport(
   const paidByDecider = new Map<string, bigint>();
   const decisionsByDecider = new Map<string, number>();
   const paidDecisionsByDecider = new Map<string, number>();
+  const excludedDeciders = new Set<string>();
+  const walkDeciders = new Set<string>();
+  let walkSpent = 0n;
   let receiptSum = 0n;
   let paidCount = 0;
   let cappedCount = 0;
@@ -478,11 +485,38 @@ export function verifyGivingReport(
       violations.push(`Receipt #${String(receipt.sequence)} has invalid amountBase`);
       continue;
     }
+    if (fee !== undefined && cap !== undefined && budget !== undefined && fee > 0n) {
+      if (receipt.status === "excluded") {
+        if (walkDeciders.has(receipt.deciderGithubId)) {
+          maintainerCap = false;
+          violations.push(`Receipt #${String(receipt.sequence)} excludes decider ${receipt.deciderGithubId} who already has a non-excluded receipt in ${report.period}`);
+        }
+        excludedDeciders.add(receipt.deciderGithubId);
+      } else {
+        if (excludedDeciders.has(receipt.deciderGithubId)) {
+          maintainerCap = false;
+          violations.push(`Receipt #${String(receipt.sequence)} gives decider ${receipt.deciderGithubId} a non-excluded receipt after an excluded receipt in ${report.period}`);
+        }
+        walkDeciders.add(receipt.deciderGithubId);
+        const deciderPaid = paidByDecider.get(receipt.deciderGithubId) ?? 0n;
+        const expectedStatus = deciderPaid + fee > cap
+          ? "stopped_at_maintainer_cap"
+          : walkSpent + fee > budget
+            ? "stopped_at_fund_budget"
+            : "paid";
+        if (receipt.status !== expectedStatus) {
+          if (expectedStatus === "stopped_at_maintainer_cap" || receipt.status === "stopped_at_maintainer_cap") maintainerCap = false;
+          else monthlyBudget = false;
+          violations.push(`Receipt #${String(receipt.sequence)} status "${receipt.status}" does not follow the settlement walk: expected "${expectedStatus}"`);
+        }
+      }
+    }
 
     decisionsByDecider.set(receipt.deciderGithubId, (decisionsByDecider.get(receipt.deciderGithubId) ?? 0) + 1);
     receiptSum += amount;
 
     if (receipt.status === "paid") {
+      walkSpent += amount;
       paidCount += 1;
       paidDecisionsByDecider.set(receipt.deciderGithubId, (paidDecisionsByDecider.get(receipt.deciderGithubId) ?? 0) + 1);
       paidByDecider.set(receipt.deciderGithubId, (paidByDecider.get(receipt.deciderGithubId) ?? 0n) + amount);
