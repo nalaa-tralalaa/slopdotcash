@@ -66,4 +66,34 @@ describe("treasuryReport deposit page totals", () => {
     ]);
     assert.strictEqual(walked.month, "2027-02");
   });
+
+  it(`reports 2000-01, the first month a Period names, instead of throwing on its follow-on window (${citation})`, () => {
+    const first = treasuryReport({
+      registry,
+      month: reportMonth("2000-01"),
+      deposits: [{ projectId: "alpha", pages: [page([deposit("2000-01-20T12:00:00.000Z")], 1)] }],
+      cycleIndex: { generatedAt: "2000-02-10T00:00:00.000Z", cycles: [] },
+    });
+    assert.strictEqual(first.month, "2000-01");
+    assert.strictEqual(first.firstMonth, "2027-01");
+  });
+
+  it(`reports a later month when the programme's first month is 2000-02 (${citation})`, () => {
+    const early = parseTreasuryRegistry({
+      schemaVersion: "1",
+      firstMonth: "2000-02",
+      treasury: ["0x96028De971a9D37404F5030F6284b40640E2D1a2"],
+      teamWallets: [],
+      pools: [{ projectId: "alpha", team: false, basis: "outside-match", fromMonth: "2000-02", throughMonth: null, insiders: [] }],
+    });
+    const later = treasuryReport({
+      registry: early,
+      month: reportMonth("2027-02"),
+      deposits: [{ projectId: "alpha", pages: [page([], 0)] }],
+      cycleIndex: { generatedAt: "2027-02-10T00:00:00.000Z", cycles: [] },
+    });
+    assert.strictEqual(later.month, "2027-02");
+    assert.strictEqual(later.firstMonth, "2000-02");
+  });
+
 });
