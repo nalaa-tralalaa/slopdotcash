@@ -95,5 +95,4 @@ describe("treasuryReport deposit page totals", () => {
     assert.strictEqual(later.month, "2027-02");
     assert.strictEqual(later.firstMonth, "2000-02");
   });
-
 });
