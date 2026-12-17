@@ -1,7 +1,7 @@
 // spec/points/corrections.md, "October replacement PRs credit the verified original contributors by their accepted lines"; spec/slopbot/workUnits.md, "A claim is one changed path in one commit and belongs to its first accepted carrier"
 import { assert, it } from "@effect/vitest"
 import type { CorrectionSource } from "../src/corrections/apply/manifest.vibe"
-import { comparePartCompletions } from "../src/corrections/apply/derive.vibe"
+import { comparePartCompletions, occurredNotAfter } from "../src/corrections/apply/derive.vibe"
 import { compareClaimedSources } from "../src/corrections/apply/grouped.vibe"
 
 const source = (sourceId: string, occurredAt: string | null) => ({ sourceId, occurredAt }) as unknown as CorrectionSource
@@ -29,4 +29,13 @@ it('The accepted carrier is the earliest claimed source by instant, same-instant
   const missing = source("PR_z", null)
   assert.deepStrictEqual([plain, missing].sort(compareClaimedSources).map(({ sourceId }) => sourceId), ["PR_z", "PR_a"])
   assert.strictEqual(compareClaimedSources(plain, source("PR_a", "2026-10-25T22:06:38.000Z")), 0)
+})
+
+it('Completion eligibility compares instants, so a fractional-second source after a plain-second candidate is ineligible and the mirror case is eligible (spec/points/corrections.md, "October replacement PRs credit the verified original contributors by their accepted lines")', () => {
+  assert.isFalse(occurredNotAfter("2026-10-25T22:06:38.500Z", "2026-10-25T22:06:38Z"))
+  assert.isTrue(occurredNotAfter("2026-10-25T22:06:38Z", "2026-10-25T22:06:38.500Z"))
+  assert.isTrue(occurredNotAfter("2026-10-25T22:06:38Z", "2026-10-25T22:06:38.000Z"))
+  assert.isTrue(occurredNotAfter("2026-10-25T22:06:38.000Z", "2026-10-25T22:06:38Z"))
+  assert.isFalse(occurredNotAfter("not-an-instant", "2026-10-25T22:06:38Z"))
+  assert.isFalse(occurredNotAfter("2026-10-25T22:06:38Z", "not-an-instant"))
 })

@@ -41,6 +41,15 @@ export function isInstant(value: string | null): value is string {
   return Number.isFinite(parsed) && new Date(parsed).toISOString() === value
 }
 
+// Whether one recorded instant is not after another, compared as
+// instants: plain and fractional spellings of the same second order
+// by the time they state, never by their spelling ("...38.500Z" is
+// after "...38Z" even though "." sorts before "Z"). An unparseable
+// side is never "not after", so eligibility fails closed.
+export function occurredNotAfter(occurredAt: string, candidateAt: string) {
+  return millisOf(occurredAt) <= millisOf(candidateAt)
+}
+
 function count(value: number | null): boolean {
   return value !== null && Number.isSafeInteger(value) && value >= 0
 }
@@ -116,7 +125,7 @@ effect function validCommit(commit: CorrectionCommit) {
 
 effect function validSource(source: CorrectionSource, candidate: ManifestCandidate, projectOf: ProjectOfRepository, acceptedLater: boolean) {
   try check(isNodeId(source.sourceId) && isNodeId(source.repositoryNodeId) && sha.test(source.headSha) && count(source.commitCount) &&
-    (source.occurredAt === null || (isInstant(source.occurredAt) && (source.occurredAt <= candidate.occurredAt || acceptedLater))) &&
+    (source.occurredAt === null || (isInstant(source.occurredAt) && (occurredNotAfter(source.occurredAt, candidate.occurredAt) || acceptedLater))) &&
     (try sourceRepository(source.sourceUrl, candidate.projectId, projectOf)) === source.repository.toLowerCase(), "invalid source identity")
   try validActor(source.author)
   const censused = source.complete && source.commitCount === source.commits.length
@@ -528,11 +537,11 @@ effect function partsProof(candidate: ManifestCandidate, proof: CompleteProof, p
   let incompleteLines = false
   for (const part of parts) {
     const accepted = proof.sources.find((source) => source.sourceId === (part.acceptedSourceId ?? candidate.sourceId))
-    if (accepted === undefined || accepted.occurredAt === null || accepted.occurredAt > candidate.occurredAt) throw correctionFailure("native subproof acceptance exceeds the unit completion")
+    if (accepted === undefined || accepted.occurredAt === null || !occurredNotAfter(accepted.occurredAt, candidate.occurredAt)) throw correctionFailure("native subproof acceptance exceeds the unit completion")
     const selected = claims.filter((claim) => part.claimIds?.includes(claim.id) ?? false)
     const partSourceIds = new Set([accepted.sourceId, part.originalSourceId, ...(part.followups ?? []).map((followup) => followup.sourceId)])
     const partCompletion = proof.sources
-      .filter((source) => partSourceIds.has(source.sourceId) && source.occurredAt !== null && source.occurredAt <= candidate.occurredAt)
+      .filter((source) => partSourceIds.has(source.sourceId) && source.occurredAt !== null && occurredNotAfter(source.occurredAt, candidate.occurredAt))
       .sort(comparePartCompletions)[0]
     const partOccurredAt = partCompletion?.occurredAt
     if (partCompletion === undefined || partOccurredAt === undefined || partOccurredAt === null || partOccurredAt === "") throw correctionFailure("native subproof lacks a verified completion source")
@@ -608,7 +617,7 @@ export effect function deriveProof(candidate: ManifestCandidate, projectOf: Proj
     const unclaimedContext = candidate.kind === "work-unit" && claims !== undefined && !claims.some((claim) => claim.sourceId === source.sourceId)
     const mergedOriginal = candidate.kind === "work-unit" && binding?.exactAcceptance === true &&
       (binding.originalSourceId === source.sourceId || nativeContext) && source.sourceId !== candidate.sourceId &&
-      source.occurredAt !== null && source.occurredAt >= candidate.occurredAt
+      source.occurredAt !== null && millisOf(source.occurredAt) >= millisOf(candidate.occurredAt)
     if (!(try validSource(source, candidate, projectOf, unclaimedContext || mergedOriginal))) incomplete = true
   }
   const completion = sources.get(candidate.sourceId)
@@ -617,7 +626,7 @@ export effect function deriveProof(candidate: ManifestCandidate, projectOf: Proj
   const accepted = acceptedSourceId === undefined ? completion : sources.get(acceptedSourceId)
   try check(accepted !== undefined && (acceptedSourceId === undefined || (isNodeId(acceptedSourceId) && candidate.kind === "work-unit" &&
     ((binding?.originalSourceId === candidate.sourceId && binding.exactAcceptance === true) || (binding?.followups?.some((item) => item.sourceId === candidate.sourceId) ?? false)) &&
-    accepted.sourceId !== candidate.sourceId && accepted.occurredAt !== null && accepted.occurredAt <= candidate.occurredAt)),
+    accepted.sourceId !== candidate.sourceId && accepted.occurredAt !== null && occurredNotAfter(accepted.occurredAt, candidate.occurredAt))),
     "accepted carrier does not bind the recorded original completion")
   if (incomplete || accepted === undefined) return null
   const tally: Tally = { actors: new Map(), weights: new Map(), scopes: [], work: [], incomplete: false }
