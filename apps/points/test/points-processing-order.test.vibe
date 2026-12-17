@@ -42,6 +42,10 @@ it('Earlier positive awards and sources order canonically, so the native carrier
   assert.deepStrictEqual(awards.map(({ key }) => key), [key0, keyAA, keyB])
   const sources = [earlierSource("2026-10-25T22:06:38.500Z", 11), earlierSource("2026-10-25T22:06:38Z", 12), earlierSource("2026-10-25T22:06:38.000Z", 10)].sort(compareEarlierSources)
   assert.deepStrictEqual(sources.map(({ number }) => number), [10, 12, 11])
+  const sameNumber = [{ ...earlierSource("2026-10-25T22:06:38.000Z", 10), id: "PR_ix9AAA" }, { ...earlierSource("2026-10-25T22:06:38.000Z", 10), id: "PR_Ix9AAA" }].sort(compareEarlierSources)
+  assert.deepStrictEqual(sameNumber.map(({ id }) => id), ["PR_Ix9AAA", "PR_ix9AAA"])
+  const unreadable = [{ ...earlierSource("not-an-instant", 10), id: "PR_b" }, { ...earlierSource("2026-10-25T22:06:38.000Z", 10), id: "PR_a" }].sort(compareEarlierSources)
+  assert.deepStrictEqual(unreadable.map(({ id }) => id), ["PR_a", "PR_b"])
 })
 
 it('The earlier-positive through cutoff is the latest terminal instant, so a bound source spelled with a fractional second is not read as within a plain-second cutoff it actually follows (spec/points/reviewedHistory.md, "A reviewed packet applies only to the baseline it was reviewed on and only as reviewed")', () => {

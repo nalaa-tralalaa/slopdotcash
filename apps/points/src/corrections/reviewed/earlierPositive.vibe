@@ -97,7 +97,8 @@ export function compareEarlierAwards(left: NativeCarrierEarlierAward, right: Nat
 }
 
 export function compareEarlierSources(left: NativeCarrierEarlierSource, right: NativeCarrierEarlierSource) {
-  return millisOf(left.mergedAt) - millisOf(right.mergedAt) || left.number - right.number
+  const delta = millisOf(left.mergedAt) - millisOf(right.mergedAt)
+  return Number.isFinite(delta) && delta !== 0 ? delta : left.number - right.number || compareCodeUnits(left.id, right.id)
 }
 
 export function throughMillisOf(sources: ReadonlyArray<Pick<AuditedSource, "mergedAt">>) {
@@ -139,6 +140,12 @@ export effect function earlierPositiveOf(projectId: string, repository: string, 
     bound.push({ id: source.id, number: source.number, mergedAt: source.mergedAt, acceptedSha: source.acceptedSha, awards })
   }
   bound.sort(compareEarlierSources)
+  // A bound source whose merge instant cannot be read must refuse
+  // here: NaN comparisons are false on both sides of the partition
+  // below, so without this check it would silently drop out of both
+  // lists and the carrier-proof digest would be computed over a
+  // source set nobody chose.
+  for (const source of bound) if (!Number.isFinite(millisOf(source.mergedAt))) throw refusal("Positive Points source has no readable merge instant")
   return { baselineDigest: baseline.baselineDigest, baselineRevisionCount: baseline.revisions.length,
     sources: bound.filter(({ mergedAt }) => millisOf(mergedAt) <= throughMillis),
     laterCandidates: bound.filter(({ mergedAt }) => millisOf(mergedAt) > throughMillis),
