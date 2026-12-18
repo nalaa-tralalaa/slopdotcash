@@ -109,9 +109,14 @@ export function writtenInParts(root: unknown, emit: (part: string) => void): str
       return value;
     }
     if (typeof value === "bigint") return { [bigintTag]: value.toString() };
-    if (value instanceof Uint8Array) {
+    if (ArrayBuffer.isView(value)) {
+      // Only a plain Uint8Array is bytes here. Every other view (a
+      // Buffer or subclass, another typed array, a DataView, a
+      // cross-realm Uint8Array) is refused as non-plain bytes at this
+      // guard, never walked as a record: isView reads the internal
+      // slots, so it sees views instanceof Uint8Array cannot.
       if (Object.getPrototypeOf(value) !== Uint8Array.prototype) throw new Error(`non-plain bytes (${Object.prototype.toString.call(value)})`);
-      return { [bytesTag]: [...value] };
+      return { [bytesTag]: [...(value as Uint8Array)] };
     }
     if (typeof value === "function" || typeof value === "symbol") throw new Error(`${typeof value} value`);
     if (value instanceof Map) {
